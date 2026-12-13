@@ -35,16 +35,19 @@ fn low_hp_warning(
 fn bandage_hotkey(
     on: On<Event, ModHotkeyFired>,
     me: Query<(&Serial, &EquipmentSlots), With<Player>>,
-    items: helpers::Items,
+    items: Query<(&Serial, &Graphic, &ChildOf)>,
 ) {
+    const BANDAGE: u16 = 0x0E21;
     if on.name != "bandage" {
         return;
     }
     let Some((_, (serial, equipment))) = me.single() else { return };
     let backpack = equipment.serials.get(0x15).copied().unwrap_or(0);
     let Some(backpack) = host::resolve_serial(backpack) else { return };
-    if !helpers::bandage_self(&items, Entity::from_bits(backpack), serial.value) {
-        host::log("no bandages");
+    let backpack = Entity::from_bits(backpack);
+    match items.iter().find(|(_, (_, g, c))| g.value == BANDAGE && c.parent == backpack) {
+        Some((_, (bandage, _, _))) => actions::use_item_on(bandage.value, serial.value),
+        None => host::log("no bandages"),
     }
 }
 
@@ -53,7 +56,7 @@ fn bandage_hotkey(
 fn spawn_window(mut cmds: Commands) {
     let root = cmds.spawn((Node::abs(30.0, 120.0, 200.0, 100.0), UiMovable {})).id();
     cmds.spawn((Text { value: "Hello".into() }, ChildOf::new(root)));
-    cmds.entity(root).with_child(Text { value: "World".into() });
+    cmds.spawn((Text { value: "World".into() }, ChildOf::new(root)));
 }
 
 #[system]
@@ -65,7 +68,7 @@ fn on_click(click: On<Event, UiClick>, texts: Query<&Text>) {
 
 #[system]
 fn block_spam(packet: Packet) -> Verdict {
-    if packet.windows(4).any(|w| w == b"spam") {
+    if packet.bytes().windows(4).any(|w| w == b"spam") {
         Verdict::Block
     } else {
         Verdict::Pass

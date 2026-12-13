@@ -45,9 +45,7 @@
 // `#[system]` expands to `::cuo_mod_sdk::...` paths, also inside this crate.
 extern crate self as cuo_mod_sdk;
 
-#[doc(hidden)]
-pub mod p2;
-pub(crate) use p2 as backend;
+mod p2;
 pub use p2::{actions, assets, host, legacy_plugins, net, packets};
 
 // Every ```rust block of the user guide compiles (`cargo test`).
@@ -57,14 +55,17 @@ mod modding_guide {}
 
 mod ecs;
 mod extra;
-pub mod helpers;
-pub mod paths;
+mod paths;
 pub mod storage;
 mod typed;
 pub mod types;
-pub mod ui;
+pub mod vk;
 
-pub use ecs::*;
+pub use ecs::{
+    Add, Added, App, Bundle, Changed, Commands, Component, Entity, EntityCommands, Event, EventReader, GameEvent, Local, On,
+    Packet, PacketDirection, Query, Remove, Res, ResMut, Resource, Schedule, SystemOrder, Verdict, With, Without,
+    WritableComponent, WritableResource,
+};
 
 /// Marks a system / observer fn: it becomes the mod's export of the same name in
 /// kebab-case (`snap_input` -> `snap-input`). See the crate docs.
@@ -91,8 +92,7 @@ pub mod prelude {
     };
     pub use crate::system;
     pub use crate::types::*;
-    pub use crate::ui::{Color, Val, UiRect};
-    pub use crate::{actions, assets, export_mod, helpers, host, legacy_plugins, net, packets, storage};
+    pub use crate::{actions, assets, export_mod, host, legacy_plugins, net, packets, storage};
 }
 
 /// Registers the mod: `export_mod!(setup)`, where `setup: fn(&mut App)`.

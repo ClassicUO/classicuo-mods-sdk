@@ -47,10 +47,9 @@ Read-only data is marked *(ro)*; writing it is ignored, and a `&mut` / `Mut<T>` 
 
 | Path | Kind | Change |
 |---|---|---|
-| `cuo:game/context` | R | keep |
+| `cuo:game/context` | R | keep; 0.3.0: also `shard-id` (0 = none), `shard-name`, `shard-rules` — the classicuo.org shard this session plays (the shard's rules JSON as the shard list sends it, "" when none), set by the client's launcher; a write ignores them |
 | `cuo:game/state` | R | keep |
 | **`cuo:game/settings`** | R (ro) | *new* — the client options a mod may need (grid loot, skip empty corpse, …), named fields only |
-| **`cuo:game/shard`** | R (ro) | *new* — the classicuo.org shard this session plays: `id` (0 = none), `name`, `rules` (the shard's rules JSON as the shard list sends it, "" when none). Set by the client's launcher before the game starts; a mod reads it to obey the rules the way the web client's assistant does |
 | **`cuo:game/options`** | R | *new* — the client's game options (the web Game Options page's fields this client has), writable: a write applies to the live profile like the Options window, and is refused whole when it changes a field the shard locks; `locked` lists those fields with the reason |
 | `cuo:options/schema` · `cuo:options/values` | R | keep — your mod's Options section |
 | `cuo:target/state` | R (ro) | keep |
@@ -86,7 +85,7 @@ Read-only data is marked *(ro)*; writing it is ignored, and a `&mut` / `Mut<T>` 
 | Path | Kind | Change |
 |---|---|---|
 | `cuo:gump/<name>` (paperdoll, container, journal, skills, spellbook, health-bar, …) | C (markers) | keep — find / close host windows |
-| `cuo:gump/container-opened` · `container-closed` · `container-slot` | E | keep |
+| `cuo:gump/container-event` · `container-slot` | E | 0.3.0: `container-opened` + `container-closed` → `container-event {serial, opened, graphic, user-initiated}` |
 | `cuo:gump/server` | C (ro) | keep |
 | `cuo:gump/server-opened` · `server-closed` · `context-menu` | E | keep |
 | `cuo:gump/container-tag` · `cuo:ui/container-item` · `cuo:gump/container-positions` | C / R | keep — make your window a real container window |
@@ -99,12 +98,13 @@ Read-only data is marked *(ro)*; writing it is ignored, and a `&mut` / `Mut<T>` 
 | `cuo:ui/node` · `text` · `text-font` · `text-color` · `text-hue` · `text-spans` · `text-wrap` | C | keep |
 | `cuo:ui/grid-template` · `grid-placement` · `grid-placement-names` | C | *new* — the tracks and placement of a `display: grid` node |
 | `cuo:ui/bg-color` · `border-color` · `border-radius` · `hover-tint` · `custom` · `global-z` | C | keep |
-| `cuo:ui/interaction` · `name` · `tooltip` · `tooltip-serial` · `button` · `stat-lock-button` | C | keep |
+| `cuo:ui/interaction` · `name` · `tooltip` · `button` · `stat-lock-button` | C | keep; 0.3.0: `tooltip-serial` → `tooltip.serial` |
 | `cuo:ui/scroll` · `scrollbar` · `computed` *(ro)* | C | keep |
 | `cuo:ui/movable` · `resizable` · `movable-no-drag` · `no-window-drag` · `no-right-click-close` · `anchorable` · `popup` · `no-blur` · `contains-by-bounds` · `supersedes` | C (markers) | keep |
-| `cuo:ui/text-input` · `editable-text` · `masked-text` | C | keep |
-| `cuo:ui/focused-input` · `surface` *(ro)* · `pick` *(ro)* · `text-caret` *(ro)* · `text-completion` · `text-completion-state` *(ro)* · `text-completion-pick` · `text-clipboard-action` · `clipboard-set` | R | keep |
-| `cuo:ui/topbar-*` · `options-window` · `statusbar-window` | C (markers) | keep |
+| `cuo:ui/text-input` · `editable-text` | C | keep; 0.3.0: `masked-text` *cut* (it held the login password in clear) |
+| `cuo:ui/focused-input` · `surface` *(ro)* · `pick` *(ro)* · `text-caret` *(ro)* · `text-completion` | R | keep; 0.3.0: `text-completion-state` + `text-completion-pick` → `text-completion.selected` / `.pick` |
+| `cuo:ui/clipboard` | E | 0.3.0: `clipboard-set` + `text-clipboard-action` (resources with a seq counter) → this event |
+| `cuo:ui/topbar` · `options-window` · `statusbar-window` | C (markers) | keep; 0.3.0: the four `topbar-*` markers → `topbar {part}` |
 | `cuo:ui/clicked` · `right-clicked` · `hovered` | — | *cut* → events **`cuo:ui/click`**, **`cuo:ui/right-click`** `{x, y}`, **`cuo:ui/hover`** `{over}` (observe them on your entity) |
 
 ## Scenes
@@ -126,3 +126,6 @@ Read-only data is marked *(ro)*; writing it is ignored, and a `&mut` / `Mut<T>` 
 | `every-ms` | check `Res<Time>` in the system |
 | `tile` / `hue-ramp` / `gump-size` / `cliloc` host functions | moved to `assets` (`static-tile`, `hue-ramp`, `image-size`, `cliloc` with args) |
 | `net-send` host function, `filter-packet` / `on-incoming-packet` export (block-only, every packet) | → `on-packet(direction, ids)` observer trigger returning pass / block / replace; `packets` interface keeps `send-to-server`, `send-to-client` (new: inject incoming) |
+| `page-spawn` / `page-edit-element` host functions (0.3.0) | `page-open(name, html, css, at)`: `at` = `some((x, y))` opens a new window there; `page-edit(page, target, change)`: `target` = `id(..)` or `element(..)` |
+| `world-to-screen` / `entity-screen-position` host functions (0.3.0) | no mod used them; `game-viewport` stays |
+| `walk-to-within` action (0.3.0) | `walk-to(at, distance)`, 0 = on the tile |

@@ -84,7 +84,6 @@ bag's children, UI nodes are their panel's children — same rule.
 ```rust,ignore
 let root = cmds.spawn((Node::abs(30.0, 120.0, 200.0, 100.0), UiMovable {})).id();
 cmds.spawn((Text { value: "Hello".into() }, ChildOf::new(root)));
-cmds.entity(root).with_child(Text { value: "World".into() }); // same thing
 ```
 
 ### Building UI
@@ -114,7 +113,7 @@ defaults, and a read-modify-write of a node keeps every field. For a `display: g
 - `cuo:ui/grid-placement-names`: the same by name: a named line or an area, where an empty string
   means none and a name wins over the number of that side.
 
-The contract is `cuo:modding@0.2.0`. A mod built against an older one fails to load with an
+The contract is `cuo:modding@0.3.0`. A mod built against an older one fails to load with an
 error naming its import: rebuild it against this SDK.
 
 ### Functions: assets, actions, host
@@ -127,8 +126,7 @@ Things that are not world data are plain functions, in four groups:
 - **`actions`** — what the player can do: `double_click`, `move_item`, `walk`,
   `cast_spell`, `target_object`, `say`, `invoke_virtue`, `gump_reply`, `vendor_buy`,
   ... They go through the client's own code, so last target / held item / war mode
-  stay right. Combinations (`move_type`, `target_self`, `bandage_self`, ...) are SDK
-  helpers.
+  stay right.
 - **`packets`** — raw packets both ways. `send_to_server` / `send_to_client` inject
   your own. To see them, add a packet observer for a direction and a set of ids (none
   = every id): it gets each one first and returns `Pass`, `Block` or
@@ -243,10 +241,18 @@ Enumerated fields carry a name, never a bare number. A field with a fixed set of
 0..n (a skill `lock`, a chat `kind`, the `game-state-kind`, a `layer`, ...) is a WIT
 `enum`; one whose values have gaps or a bit mask (`direction`, `message-type`,
 `spell-book-type`, `flags`) crosses as the integer, with named constants in every SDK
-(Rust `direction::SOUTH`, C# `Direction.South`, C `CUO_DIRECTION_SOUTH`). Hotkey keys and
-mouse buttons have the same: Rust `key_code::F8` / `mouse_button::MIDDLE`, C# `KeyCode.F8`
-/ `MouseButton.Middle`, C `CUO_KEY_F8` / `CUO_MOUSE_MIDDLE` (wheel notches are
-`WHEEL_UP` / `WHEEL_DOWN`).
+(Rust `direction::SOUTH`, C# `Direction.South`, C `CUO_DIRECTION_SOUTH`). Mouse buttons
+have the same: Rust `mouse_button::MIDDLE`, C# `MouseButton.Middle`, C `CUO_MOUSE_MIDDLE`
+(wheel notches are `WHEEL_UP` / `WHEEL_DOWN`).
+
+A key is a `key { code, name, mods }`. `code` is the key's place on the keyboard (the
+`key-code` enum, W3C `KeyboardEvent.code` names: Rust `key_code::F8` / `key_code::KEY_A`,
+C# `KeyCode.F8` / `KeyCode.KeyA`, C `CUO_KEY_F8` / `CUO_KEY_KEY_A`), so a binding stays on
+the same key whatever the layout. `name` is what the key types on the player's layout (`ò`,
+`a`) or its name (`F8`); the host fills it, a mod writing a key leaves it empty
+(`key-name(code)` reads it on demand). Ctrl/Shift/Alt are never keys: they are the `mods`
+of every key, and `keyboard-input.mods` holds them also with no other key down. A mouse
+binding has code `unidentified` and its modifiers in `mods`.
 
 ### Settings
 
@@ -269,14 +275,14 @@ package example:hello;
 
 world hello {
     use tinyecs:modding/ecs@0.1.0.{commands, query, entity, packet-direction, verdict};
-    use cuo:modding/types@0.2.0.{chat-message};
+    use cuo:modding/types@0.3.0.{chat-message};
 
     export show-hits: func(hits: query, commands: commands);       // a scheduled system
     export on-click: func(entity: entity);                         // an observer (a tag event)
     export on-chat: func(entity: entity, value: chat-message);     // an observer with a value
     export filter: func(direction: packet-direction, packet: list<u8>) -> verdict; // on-packet
 
-    include cuo:modding/mod@0.2.0;
+    include cuo:modding/mod@0.3.0;
 }
 ```
 
@@ -297,11 +303,12 @@ const HTML: &str = include_str!("panel.html"); // links panel.css
 const CSS: &str = include_str!("panel.css");
 
 // Opens the window, or returns the one already open under this name.
-let Some(page) = host::page_open("panel", HTML, CSS) else { return };
+let Some(page) = host::page_open("panel", HTML, CSS, None) else { return };
 
 // Elements are named by their HTML id. Safe every frame, and also before the page has loaded.
-host::page_edit(page, "hp", &host::PageChange::Text(format!("{hp} / {max}")));
-host::page_edit(page, "bar", &host::PageChange::Style(("width".into(), format!("{pct}%"))));
+use host::{PageChange, PageTarget::Id};
+host::page_edit(page, &Id("hp".into()), &PageChange::Text(format!("{hp} / {max}")));
+host::page_edit(page, &Id("bar".into()), &PageChange::Style(("width".into(), format!("{pct}%"))));
 
 // Poll from a system: the data-arg of each clicked button, {id} filled in.
 for click in host::page_clicks(page) {
@@ -326,12 +333,12 @@ exported page does not update when the mod does, and removing the mod leaves `ui
 A page with a window per thing, and rows the mod fills:
 
 ```rust,ignore
-let Some(page) = host::page_spawn("container", HTML, CSS, x, y) else { return }; // always a new window
+let Some(page) = host::page_open("container", HTML, CSS, Some((x, y))) else { return }; // always a new window
 let root = Entity::from_bits(page); // the window root: size it, put components on it
 
 let Some(row) = host::page_clone(page, "list", "row") else { return }; // <template id="row">, into #list
 let name = host::page_part(page, row, "name"); // <span data-part="name"> inside the clone
-host::page_edit_element(page, row, &host::PageChange::AddClass("pinned".into()));
+host::page_edit(page, &host::PageTarget::Element(row), &host::PageChange::AddClass("pinned".into()));
 host::page_clear(page, "list");
 ```
 

@@ -189,17 +189,6 @@ cuo_param cuo_observer_query(cuo_builder *m, cuo_observer o, const cuo_term *ter
 cuo_param cuo_observer_res(cuo_builder *m, cuo_observer o, uint16_t type_id, bool mut);
 cuo_param cuo_observer_events(cuo_builder *m, cuo_observer o, uint16_t type_id);
 
-/* Hotkeys the host fires back as the cuo:input/hotkey event (observe it with
- * cuo_on_event(m, "on-hotkey", CUO_PATH_INPUT_HOTKEY, …) and read cuo_ModHotkeyFired_obs_value).
- * All bindings are published once, as the cuo:input/mod-hotkeys resource, from a
- * Startup system the SDK adds (`cuo-sdk-hotkeys`, exported by cuo:c-sdk/mod); to rebind,
- * cuo_ModHotkeyBindings_set_resource a new set.
- * `key` is a CUO_KEY_*, `mouse_button` a CUO_MOUSE_* (middle / X buttons / wheel notches).
- * CUO_HK_CONSUME: this mod owns the combo (the host's own binding does not fire). */
-enum { CUO_HK_CONSUME = 1, CUO_HK_CTRL = 2, CUO_HK_SHIFT = 4, CUO_HK_ALT = 8 };
-void cuo_hotkey(cuo_builder *m, const char *name, uint32_t key, unsigned flags);
-void cuo_hotkey_mouse(cuo_builder *m, const char *name, int32_t mouse_button, unsigned flags);
-
 /* ── packets ─────────────────────────────────────────────────────────────────── */
 
 /* Values match the WIT packet-direction / verdict. */
@@ -285,12 +274,9 @@ void cuo_log(const char *msg);
 void cuo_logf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 uint32_t cuo_measure_text(uint16_t font, const char *text);
 bool cuo_resolve_serial(uint32_t serial, cuo_entity *out); /* false: the client doesn't know it */
-/* World -> screen, in UI coordinates (a node's left / top space). All false off the game
- * screen; points can lie outside the viewport. The entity form is its feet this frame,
- * walk offset included, and false when it has no world position. */
+/* The game world's viewport in UI coordinates (a node's left / top space); false off the
+ * game screen. */
 bool cuo_game_viewport(float *x, float *y, float *w, float *h);
-bool cuo_world_to_screen(uint16_t x, uint16_t y, int8_t z, float *sx, float *sy);
-bool cuo_entity_screen_position(cuo_entity e, float *sx, float *sy);
 typedef enum cuo_scope { CUO_SCOPE_GLOBAL = 0, CUO_SCOPE_CHARACTER = 1 } cuo_scope;
 /* The mod's blob in `scope` ("" when nothing stored); write-through on set. The format is
  * the mod's own (the host stores it as-is). */
@@ -298,7 +284,7 @@ const char *cuo_storage_get(cuo_scope scope);
 void cuo_storage_set(cuo_scope scope, const char *blob);
 
 /* HTML/CSS pages: a window drawn from a page the mod ships (docs/modding.md). `page` is what
- * cuo_page_open / cuo_page_spawn gave. The bools are false where the WIT returns none. */
+ * cuo_page_open gave. The bools are false where the WIT returns none. */
 typedef enum cuo_page_change_kind {
     CUO_PAGE_TEXT = 0,     /* a: the element's text (an input: its value) */
     CUO_PAGE_ADD_CLASS,    /* a: the class */
@@ -313,12 +299,19 @@ typedef struct cuo_page_change {
     cuo_page_change_kind kind;
     const char *a, *b; /* b: STYLE and ATTR only */
 } cuo_page_change;
-/* The window of page `name` (letters, digits, - and _), opened or already open. */
-bool cuo_page_open(const char *name, const char *html, const char *css, cuo_entity *page);
-/* Always a new window of that page, at (x, y): `page` is its root. */
-bool cuo_page_spawn(const char *name, const char *html, const char *css, int32_t x, int32_t y, cuo_entity *page);
-/* Changes the element with this HTML id; kept and re-applied after a reload of the page. */
-void cuo_page_edit(cuo_entity page, const char *id, cuo_page_change change);
+/* What cuo_page_edit changes: the element with HTML id `id` when it is not NULL (the change
+ * is kept and re-applied after a reload of the page), else `element`, one from
+ * cuo_page_clone / cuo_page_element (not re-applied: a reload makes new elements). */
+typedef struct cuo_page_target {
+    const char *id;
+    cuo_entity element;
+} cuo_page_target;
+#define CUO_PAGE_ID(s) ((cuo_page_target){ .id = (s) })
+#define CUO_PAGE_ELEMENT(e) ((cuo_page_target){ .element = (e) })
+/* The window of page `name` (letters, digits, - and _), opened or already open. With `at`
+ * ({x, y}; NULL: none) always a new window of that page, there: `page` is its root. */
+bool cuo_page_open(const char *name, const char *html, const char *css, const int32_t *at, cuo_entity *page);
+void cuo_page_edit(cuo_entity page, cuo_page_target target, cuo_page_change change);
 /* A text input's, checkbox's ("true" / "false") or slider's value; NULL: no such element. */
 const char *cuo_page_value(cuo_entity page, const char *id);
 /* The data-arg of each data-action="mod" element clicked since the last call, oldest first:
@@ -334,8 +327,6 @@ bool cuo_page_clone(cuo_entity page, const char *container, const char *template
 void cuo_page_clear(cuo_entity page, const char *container);
 /* The element with data-part="<part>" inside `element` (a clone's fields). */
 bool cuo_page_part(cuo_entity page, cuo_entity element, const char *part, cuo_entity *out);
-/* cuo_page_edit for an element from cuo_page_clone / cuo_page_element; not re-applied after a reload. */
-void cuo_page_edit_element(cuo_entity page, cuo_entity element, cuo_page_change change);
 
 /* assets */
 bool cuo_gump_size(uint32_t gump_id, int *w, int *h);
@@ -413,7 +404,7 @@ extern "C" {
  *   (call-scoped array; a zero-size event: the count).
  * - Observers: the trigger's value is cuo_X_obs_value(ev) (NULL when X is not the
  *   trigger's type). The export declares it `func(entity: entity, value: <record>, ...)`
- *   (`use tinyecs:modding/ecs@0.1.0.{entity}` and `use cuo:modding/types@0.2.0.{<record>}`),
+ *   (`use tinyecs:modding/ecs@0.1.0.{entity}` and `use cuo:modding/types@0.3.0.{<record>}`),
  *   or `func(entity: entity, ...)` for a tag:
  *
  *       export on-chat: func(entity: entity, value: chat-message, commands: commands);
@@ -443,6 +434,23 @@ cuo_Node cuo_node_abs(float left, float top, float width, float height);
 cuo_Color cuo_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 cuo_Color cuo_rgb(uint8_t r, uint8_t g, uint8_t b);
 cuo_Color cuo_hue_color(uint32_t hue); /* a UO hue as the tint the host would apply */
+
+/* ── hotkeys and keys ───────────────────────────────────────────────────────── */
+
+/* Hotkeys the host fires back as the cuo:input/hotkey event (observe it with
+ * cuo_on_event(m, "on-hotkey", CUO_PATH_INPUT_HOTKEY, …) and read cuo_ModHotkeyFired_obs_value).
+ * All bindings are published once, as the cuo:input/mod-hotkeys resource, from a
+ * Startup system the SDK adds (`cuo-sdk-hotkeys`, exported by cuo:c-sdk/mod); to rebind,
+ * cuo_ModHotkeyBindings_set_resource a new set.
+ * `key` is a CUO_KEY_* (a key's place, the same on every layout), `mouse_button` a
+ * CUO_MOUSE_* (middle / X buttons / wheel notches); `mods` the modifiers held with it, e.g.
+ * (cuo_KeyMods){ .ctrl = true }. `consume`: this mod owns the combo (the host's own binding
+ * does not fire). */
+void cuo_hotkey(cuo_builder *m, const char *name, cuo_KeyCode key, cuo_KeyMods mods, bool consume);
+void cuo_hotkey_mouse(cuo_builder *m, const char *name, int32_t mouse_button, cuo_KeyMods mods, bool consume);
+/* `key`'s name on the player's layout, as cuo_Key.name gives it: what it types unshifted
+ * ("ò", "+") or its own name ("F1"). For naming a saved key; NULL for CUO_KEY_UNIDENTIFIED. */
+const char *cuo_key_name(cuo_KeyCode key);
 
 #ifdef __cplusplus
 }

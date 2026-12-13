@@ -42,20 +42,22 @@ public sealed class ModBuilder
     /// A key binding the host fires back as the <c>cuo:input/hotkey</c> event
     /// (<c>AddObserver((On&lt;ModHotkeyFired&gt; t, …) =&gt; …)</c>). All bindings are
     /// published as this mod's <c>cuo:input/mod-hotkeys</c> resource at startup.
+    /// <para><paramref name="key"/> is the key's place (the same on every layout);
+    /// <paramref name="mods"/> the modifiers held with it.</para>
     /// <para><paramref name="consume"/>: <c>true</c> = this mod owns the combo (the host's
     /// own binding for it does not fire), <c>false</c> = both fire.</para>
     /// </summary>
-    public void Hotkey(string name, KeyCode key, bool consume = false, bool ctrl = false, bool shift = false, bool alt = false)
+    public void Hotkey(string name, KeyCode key, bool consume = false, Types.KeyMods mods = default)
         => _hotkeys.Add(new Types.ModHotkeyBinding
         {
-            Name = name, Key = (int)key, Ctrl = ctrl, Shift = shift, Alt = alt, Consume = consume,
+            Name = name, Key = new Types.Key { Code = key, Mods = mods }, Consume = consume,
         });
 
     /// <summary><see cref="Hotkey"/> on a mouse button (Middle / XButton1 / XButton2) or a wheel notch.</summary>
-    public void HotkeyMouse(string name, MouseButton button, bool consume = false, bool ctrl = false, bool shift = false, bool alt = false)
+    public void HotkeyMouse(string name, MouseButton button, bool consume = false, Types.KeyMods mods = default)
         => _hotkeys.Add(new Types.ModHotkeyBinding
         {
-            Name = name, Mouse = (int)button, Ctrl = ctrl, Shift = shift, Alt = alt, Consume = consume,
+            Name = name, Key = new Types.Key { Mods = mods }, Mouse = (int)button, Consume = consume,
         });
 
     // ── AddSystem ────────────────────────────────────────────────────────────────

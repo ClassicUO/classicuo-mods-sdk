@@ -4,7 +4,7 @@
 //!
 //! `crate::backend` (the wit-bindgen glue) moves the data.
 
-use crate::backend;
+use crate::p2 as backend;
 use crate::p2::bindings::cuo::modding::components as wc;
 use crate::p2::bindings::tinyecs::modding::ecs as wit;
 use crate::types::HasPath;
@@ -153,12 +153,6 @@ pub struct Term {
     pub path: &'static str,
 }
 
-impl Term {
-    /// Whether each row carries this term's value.
-    pub fn reads(&self) -> bool {
-        !matches!(self.kind, TermKind::With | TermKind::Without)
-    }
-}
 
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,6 +192,7 @@ pub enum ResData {
     /// Changed: the parameter reads it.
     Changed,
     /// The current value, already fetched (unit tests); `None` when the client has none.
+    #[allow(dead_code)] // built by the unit tests only
     Value(Option<Box<dyn Any>>),
 }
 
@@ -735,13 +730,6 @@ impl EntityCommands<'_> {
         self
     }
 
-    /// Spawns a child of this entity (adds `ChildOf`) with `bundle`.
-    pub fn with_child(&mut self, bundle: impl Bundle) -> &mut Self {
-        let parent = crate::types::ChildOf { parent: self.id };
-        self.cmds.spawn((bundle, parent));
-        self
-    }
-
     /// Despawns the entity and its children.
     pub fn despawn(&mut self) {
         backend::despawn(&self.cmds.sink, self.id.0);
@@ -1215,13 +1203,6 @@ impl Packet {
     /// The bytes, to edit and hand back in `Verdict::Replace`.
     pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
-    }
-}
-
-impl Deref for Packet {
-    type Target = [u8];
-    fn deref(&self) -> &[u8] {
-        &self.bytes
     }
 }
 

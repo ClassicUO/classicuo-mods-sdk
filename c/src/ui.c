@@ -126,7 +126,7 @@ void cuo_chat_overhead(cuo_cmds *c, const char *text, uint16_t hue, uint32_t ser
 static cuo_ModHotkeyBinding *bindings;
 static size_t nbindings, capbindings;
 
-static void add_binding(cuo_builder *m, const char *name, int32_t key, int32_t mouse, unsigned flags)
+static void add_binding(cuo_builder *m, const char *name, cuo_KeyCode key, int32_t mouse, cuo_KeyMods mods, bool consume)
 {
     (void)m;
     if (nbindings == capbindings) {
@@ -136,24 +136,21 @@ static void add_binding(cuo_builder *m, const char *name, int32_t key, int32_t m
     size_t len = strlen(name) + 1;
     cuo_ModHotkeyBinding b = {
         .name = memcpy(malloc(len), name, len),
-        .key = key,
+        .key = { .code = key, .name = "", .mods = mods },
         .mouse = mouse,
-        .ctrl = (flags & CUO_HK_CTRL) != 0,
-        .shift = (flags & CUO_HK_SHIFT) != 0,
-        .alt = (flags & CUO_HK_ALT) != 0,
-        .consume = (flags & CUO_HK_CONSUME) != 0,
+        .consume = consume,
     };
     bindings[nbindings++] = b;
 }
 
-void cuo_hotkey(cuo_builder *m, const char *name, uint32_t key, unsigned flags)
+void cuo_hotkey(cuo_builder *m, const char *name, cuo_KeyCode key, cuo_KeyMods mods, bool consume)
 {
-    add_binding(m, name, (int32_t)key, 0, flags);
+    add_binding(m, name, key, 0, mods, consume);
 }
 
-void cuo_hotkey_mouse(cuo_builder *m, const char *name, int32_t mouse_button, unsigned flags)
+void cuo_hotkey_mouse(cuo_builder *m, const char *name, int32_t mouse_button, cuo_KeyMods mods, bool consume)
 {
-    add_binding(m, name, 0, mouse_button, flags);
+    add_binding(m, name, CUO_KEY_UNIDENTIFIED, mouse_button, mods, consume);
 }
 
 static void publish(const cuo_input *in, cuo_cmds *c, void *user)

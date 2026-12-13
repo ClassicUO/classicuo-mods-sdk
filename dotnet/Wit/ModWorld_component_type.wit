@@ -1,76 +1,4 @@
-package cuo:modding@0.2.0;
-
-interface host {
-  use tinyecs:modding/ecs@0.1.0.{entity};
-
-  enum scope {
-    global,
-    character,
-  }
-
-  record screen-point {
-    x: f32,
-    y: f32,
-  }
-
-  record screen-rect {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-  }
-
-  variant page-change {
-    text(string),
-    add-class(string),
-    remove-class(string),
-    style(tuple<string, string>),
-    clear-style(string),
-    attr(tuple<string, string>),
-    remove-attr(string),
-    html(string),
-  }
-
-  log: func(message: string);
-
-  measure-text: func(font: u16, text: string) -> u32;
-
-  resolve-serial: func(serial: u32) -> option<entity>;
-
-  storage-get: func(scope: scope) -> string;
-
-  storage-set: func(scope: scope, value: string);
-
-  game-viewport: func() -> option<screen-rect>;
-
-  world-to-screen: func(x: u16, y: u16, z: s8) -> option<screen-point>;
-
-  entity-screen-position: func(e: entity) -> option<screen-point>;
-
-  page-open: func(name: string, html: string, css: string) -> option<entity>;
-
-  page-spawn: func(name: string, html: string, css: string, x: s32, y: s32) -> option<entity>;
-
-  page-edit: func(page: entity, id: string, change: page-change);
-
-  page-value: func(page: entity, id: string) -> option<string>;
-
-  page-clicks: func(page: entity) -> list<string>;
-
-  page-is-open: func(page: entity) -> bool;
-
-  page-close: func(page: entity);
-
-  page-element: func(page: entity, id: string) -> option<entity>;
-
-  page-clone: func(page: entity, container: string, template: string) -> option<entity>;
-
-  page-clear: func(page: entity, container: string);
-
-  page-part: func(page: entity, element: entity, part: string) -> option<entity>;
-
-  page-edit-element: func(page: entity, element: entity, change: page-change);
-}
+package cuo:modding@0.3.0;
 
 interface types {
   use tinyecs:modding/ecs@0.1.0.{entity};
@@ -402,9 +330,166 @@ interface types {
     x2-pressed: bool,
   }
 
+  enum key-code {
+    unidentified,
+    backquote,
+    backslash,
+    bracket-left,
+    bracket-right,
+    comma,
+    digit0,
+    digit1,
+    digit2,
+    digit3,
+    digit4,
+    digit5,
+    digit6,
+    digit7,
+    digit8,
+    digit9,
+    equal,
+    intl-backslash,
+    intl-ro,
+    intl-yen,
+    key-a,
+    key-b,
+    key-c,
+    key-d,
+    key-e,
+    key-f,
+    key-g,
+    key-h,
+    key-i,
+    key-j,
+    key-k,
+    key-l,
+    key-m,
+    key-n,
+    key-o,
+    key-p,
+    key-q,
+    key-r,
+    key-s,
+    key-t,
+    key-u,
+    key-v,
+    key-w,
+    key-x,
+    key-y,
+    key-z,
+    minus,
+    period,
+    quote,
+    semicolon,
+    slash,
+    backspace,
+    caps-lock,
+    context-menu,
+    enter,
+    super-left,
+    super-right,
+    space,
+    tab,
+    convert,
+    kana-mode,
+    lang1,
+    lang2,
+    non-convert,
+    delete,
+    end,
+    help,
+    home,
+    insert,
+    page-down,
+    page-up,
+    arrow-down,
+    arrow-left,
+    arrow-right,
+    arrow-up,
+    num-lock,
+    numpad0,
+    numpad1,
+    numpad2,
+    numpad3,
+    numpad4,
+    numpad5,
+    numpad6,
+    numpad7,
+    numpad8,
+    numpad9,
+    numpad-add,
+    numpad-comma,
+    numpad-decimal,
+    numpad-divide,
+    numpad-enter,
+    numpad-equal,
+    numpad-multiply,
+    numpad-subtract,
+    escape,
+    f1,
+    f2,
+    f3,
+    f4,
+    f5,
+    f6,
+    f7,
+    f8,
+    f9,
+    f10,
+    f11,
+    f12,
+    f13,
+    f14,
+    f15,
+    f16,
+    f17,
+    f18,
+    f19,
+    f20,
+    f21,
+    f22,
+    f23,
+    f24,
+    print-screen,
+    scroll-lock,
+    pause,
+    browser-back,
+    browser-favorites,
+    browser-forward,
+    browser-home,
+    browser-refresh,
+    browser-search,
+    browser-stop,
+    launch-app1,
+    launch-app2,
+    launch-mail,
+    media-play-pause,
+    media-select,
+    media-stop,
+    media-track-next,
+    media-track-previous,
+    audio-volume-down,
+    audio-volume-mute,
+    audio-volume-up,
+    sleep,
+  }
+
+  record key-mods {
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+  }
+
+  record key {
+    code: key-code,
+    name: string,
+    mods: key-mods,
+  }
+
   record keyboard-input {
-    pressed: list<s32>,
-    pressed-once: list<s32>,
+    pressed: list<key>,
+    pressed-once: list<key>,
+    mods: key-mods,
   }
 
   enum chat-kind {
@@ -474,6 +559,9 @@ interface types {
     season: u8,
     client-version: u32,
     use-old-status-gump: bool,
+    shard-id: s32,
+    shard-name: string,
+    shard-rules: string,
   }
 
   record game-settings {
@@ -488,6 +576,168 @@ interface types {
     speech-hue: u16,
     always-run: bool,
     highlight-game-objects: bool,
+  }
+
+  record game-option-lock {
+    key: string,
+    reason: string,
+  }
+
+  record game-options {
+    always-run: bool,
+    always-run-unless-hidden: bool,
+    skip-empty-corpse: bool,
+    auto-open-corpses: bool,
+    auto-open-corpse-range: s32,
+    corpse-open-options: s32,
+    auto-open-doors: bool,
+    enable-pathfind: bool,
+    smooth-doors: bool,
+    use-shift-to-pathfind: bool,
+    use-smooth-boat-movement: bool,
+    fast-rotation: bool,
+    highlight-game-objects: bool,
+    no-color-objects-out-of-range: bool,
+    sallos-easy-grab: bool,
+    show-house-content: bool,
+    cb-black-bg-toggled: bool,
+    close-all-anchored-gumps-in-group-with-right-click: bool,
+    grid-loot-type: s32,
+    hold-alt-to-move-gumps: bool,
+    hold-down-key-alt-to-close-anchored: bool,
+    hold-shift-for-context: bool,
+    hold-shift-to-split-stack: bool,
+    party-invite-gump: bool,
+    topbar-gump-is-disabled: bool,
+    use-old-status-gump: bool,
+    close-health-bar-type: s32,
+    custom-bars-toggled: bool,
+    save-healthbars: bool,
+    status-gump-bar-mutually-exclusive: bool,
+    enable-drag-select: bool,
+    drag-select-as-anchor: bool,
+    drag-select-humanoids-only: bool,
+    drag-select-hostile-only: bool,
+    drag-select-modifier-key: s32,
+    use-circle-of-transparency: bool,
+    circle-of-transparency-radius: s32,
+    circle-of-transparency-type: s32,
+    hide-screenshot-stored-in-message: bool,
+    text-fading: bool,
+    use-objects-fading: bool,
+    show-skills-changed-delta-value: s32,
+    show-stats-changed-message: bool,
+    highlight-mobiles-by-poisoned: bool,
+    poison-hue: u16,
+    highlight-mobiles-by-invul: bool,
+    invulnerable-hue: u16,
+    highlight-mobiles-by-paralize: bool,
+    paralyzed-hue: u16,
+    party-aura: bool,
+    party-aura-hue: u16,
+    show-new-corpse-name-incoming: bool,
+    show-new-mobile-name-incoming: bool,
+    show-dps-with-damage-numbers: bool,
+    show-mobiles-hp: bool,
+    mobile-hp-show-when: s32,
+    mobile-hp-type: s32,
+    aura-under-feet-type: s32,
+    name-overhead-toggled: bool,
+    name-overhead-show-hp-bar: bool,
+    draw-roofs: bool,
+    enable-cave-border: bool,
+    hide-vegetation: bool,
+    tree-to-stumps: bool,
+    fields-type: s32,
+    game-window-full-size: bool,
+    reduce-fps-when-inactive: bool,
+    enable-mousewheel-scale-zoom: bool,
+    restore-scale-after-unpress-ctrl: bool,
+    default-scale: f32,
+    use-alternative-lights: bool,
+    use-colored-lights: bool,
+    use-custom-light-level: bool,
+    light-level: u8,
+    use-dark-nights: bool,
+    aura-on-mouse: bool,
+    enable-black-white-effect: bool,
+    enable-death-screen: bool,
+    animated-water-effect: bool,
+    shadows-enabled: bool,
+    shadows-statics: bool,
+    terrain-shadows-level: s32,
+    enable-music: bool,
+    music-volume: s32,
+    enable-sound: bool,
+    sound-volume: s32,
+    enable-combat-music: bool,
+    enable-footsteps-sound: bool,
+    reproduce-sounds-in-background: bool,
+    benefic-hue: u16,
+    neutral-hue: u16,
+    can-attack-hue: u16,
+    criminal-hue: u16,
+    enemy-hue: u16,
+    friend-hue: u16,
+    harmful-hue: u16,
+    innocent-hue: u16,
+    murderer-hue: u16,
+    use-new-target-system: bool,
+    queue-auto-target: bool,
+    show-target-range-indicator: bool,
+    hold-down-key-tab: bool,
+    enabled-beneficial-criminal-action-query: bool,
+    enabled-criminal-action-query: bool,
+    buff-bar-time: bool,
+    enabled-spell-hue: bool,
+    cast-spells-by-one-click: bool,
+    fast-spells-assign: bool,
+    enabled-spell-format: bool,
+    spell-display-format: string,
+    speech-hue: u16,
+    whisper-hue: u16,
+    yell-hue: u16,
+    ally-message-hue: u16,
+    chat-message-hue: u16,
+    emote-hue: u16,
+    guild-message-hue: u16,
+    party-message-hue: u16,
+    activate-chat-additional-buttons: bool,
+    activate-chat-after-enter: bool,
+    activate-chat-shift-enter-support: bool,
+    hide-chat-gradient: bool,
+    ignore-alliance-messages: bool,
+    ignore-guild-messages: bool,
+    save-journal-to-file: bool,
+    scale-speech-delay: bool,
+    speech-delay: s32,
+    counter-bar-enabled: bool,
+    counter-bar-cell-size: s32,
+    counter-bar-abbreviated-amount: s32,
+    counter-bar-highlight-amount: s32,
+    containers-scale: u8,
+    scale-items-inside-containers: bool,
+    use-large-container-gumps: bool,
+    override-container-location: bool,
+    override-container-location-setting: s32,
+    backpack-style: s32,
+    hue-container-gumps: bool,
+    double-click-to-loot-inside-containers: bool,
+    highlight-container-when-selected: bool,
+    relative-drag-and-drop-items: bool,
+    use-tooltip: bool,
+    tooltip-text-hue: u16,
+    tooltip-background-opacity: s32,
+    tooltip-delay-before-display: s32,
+    tooltip-display-zoom: s32,
+    override-all-fonts: bool,
+    override-all-fonts-is-unicode: bool,
+    force-unicode-journal: bool,
+    chat-font: u8,
+    disable-auto-move: bool,
+    counter-bar-display-abbreviated-amount: bool,
+    counter-bar-highlight-on-amount: bool,
+    locked: list<game-option-lock>,
   }
 
   enum game-state-kind {
@@ -508,14 +758,11 @@ interface types {
     serial: u32,
   }
 
-  record container-closed-event {
+  record container-event {
     serial: u32,
-    user-initiated: bool,
-  }
-
-  record container-opened-event {
-    serial: u32,
+    opened: bool,
     graphic: u16,
+    user-initiated: bool,
   }
 
   record container-position {
@@ -622,14 +869,11 @@ interface types {
 
   record input-consume {
     mouse: u8,
-    key: u32,
+    key: key-code,
   }
 
   record host-hotkey {
-    key: s32,
-    ctrl: bool,
-    shift: bool,
-    alt: bool,
+    key: key,
     action: string,
   }
 
@@ -639,21 +883,15 @@ interface types {
 
   record mod-hotkey-fired {
     name: string,
-    key: s32,
+    key: key,
     mouse: s32,
-    ctrl: bool,
-    shift: bool,
-    alt: bool,
     from-mod: bool,
   }
 
   record mod-hotkey-binding {
     name: string,
-    key: s32,
+    key: key,
     mouse: s32,
-    ctrl: bool,
-    shift: bool,
-    alt: bool,
     consume: bool,
   }
 
@@ -1014,10 +1252,6 @@ interface types {
     row-height: f32,
   }
 
-  record text-completion-state {
-    selected: s32,
-  }
-
   record text-hue {
     value: u16,
   }
@@ -1042,9 +1276,21 @@ interface types {
     kind: text-wrap-kind,
   }
 
+  enum top-bar-part {
+    root,
+    bg,
+    full,
+    button,
+  }
+
+  record top-bar {
+    part: top-bar-part,
+  }
+
   record ui-tooltip {
     text: string,
     max-width: s32,
+    serial: u32,
   }
 
   record mob-animation {
@@ -1345,8 +1591,9 @@ interface types {
     servers: list<server-info>,
   }
 
-  record clipboard-set {
-    seq: s32,
+  record clipboard {
+    entity: u64,
+    action: s32,
     text: string,
   }
 
@@ -1451,31 +1698,12 @@ interface types {
     row-names: list<grid-line-names>,
   }
 
-  record masked-text {
-    value: string,
-    mask-char: char,
-  }
-
-  record text-clipboard-action {
-    entity: u64,
-    action: s32,
-    seq: s32,
-  }
-
   record text-completion {
     entity: u64,
     prefix: string,
     items: list<string>,
-  }
-
-  record text-completion-pick {
-    entity: u64,
-    index: s32,
-    seq: s32,
-  }
-
-  record ui-tooltip-serial {
-    serial: u32,
+    selected: s32,
+    pick: option<u32>,
   }
 
   record world-map-marker {
@@ -1490,6 +1718,85 @@ interface types {
   record world-map-self-label {
     name: string,
   }
+}
+
+interface host {
+  use tinyecs:modding/ecs@0.1.0.{entity};
+  use types.{key-code};
+
+  enum scope {
+    global,
+    character,
+  }
+
+  record screen-rect {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+  }
+
+  record screenshot {
+    width: u32,
+    height: u32,
+    rgba: list<u8>,
+  }
+
+  variant page-change {
+    text(string),
+    add-class(string),
+    remove-class(string),
+    style(tuple<string, string>),
+    clear-style(string),
+    attr(tuple<string, string>),
+    remove-attr(string),
+    html(string),
+  }
+
+  variant page-target {
+    id(string),
+    element(entity),
+  }
+
+  log: func(message: string);
+
+  measure-text: func(font: u16, text: string) -> u32;
+
+  resolve-serial: func(serial: u32) -> option<entity>;
+
+  storage-get: func(scope: scope) -> string;
+
+  storage-set: func(scope: scope, value: string);
+
+  game-viewport: func() -> option<screen-rect>;
+
+  play-wav: func(wav: list<u8>, volume: f32) -> bool;
+
+  request-screenshot: func();
+
+  take-screenshot: func() -> option<screenshot>;
+
+  key-name: func(key: key-code) -> option<string>;
+
+  page-open: func(name: string, html: string, css: string, at: option<tuple<s32, s32>>) -> option<entity>;
+
+  page-edit: func(page: entity, target: page-target, change: page-change);
+
+  page-value: func(page: entity, id: string) -> option<string>;
+
+  page-clicks: func(page: entity) -> list<string>;
+
+  page-is-open: func(page: entity) -> bool;
+
+  page-close: func(page: entity);
+
+  page-element: func(page: entity, id: string) -> option<entity>;
+
+  page-clone: func(page: entity, container: string, template: string) -> option<entity>;
+
+  page-clear: func(page: entity, container: string);
+
+  page-part: func(page: entity, element: entity, part: string) -> option<entity>;
 }
 
 interface assets {
@@ -1595,6 +1902,11 @@ interface assets {
     has-action: bool,
   }
 
+  record speech-keyword {
+    id: u16,
+    text: string,
+  }
+
   image-size: func(kind: image-kind, id: u32) -> option<size>;
 
   image-pixels: func(kind: image-kind, id: u32, hue: u16) -> option<image>;
@@ -1636,6 +1948,8 @@ interface assets {
   multi: func(id: u16) -> list<multi-part>;
 
   skills: func() -> list<skill>;
+
+  speech: func() -> list<speech-keyword>;
 
   set-cliloc: func(id: u32, text: string);
 
@@ -1762,9 +2076,7 @@ interface actions {
 
   walk: func(dir: direction, run: bool);
 
-  walk-to: func(at: point);
-
-  walk-to-within: func(at: point, distance: u32);
+  walk-to: func(at: point, distance: u32);
 
   cancel-walk-to: func();
 
@@ -1905,7 +2217,7 @@ interface legacy-plugins {
 
 interface components {
   use tinyecs:modding/ecs@0.1.0.{commands, query, res, events, entity};
-  use types.{hits, mana, stamina, player-data, serial, graphic, hue, world-position, notoriety, entity-name, amount, node, text, text-font, text-color, background-color, border-radius, child-of, global-z-index, interaction, mouse-input, keyboard-input, chat-message, prompt-opened-event, time, equipment-slots, facing, entity-properties, server-flags, container-slot-position, game-context, game-settings, game-state, container-window, container-closed-event, container-opened-event, container-positions, container-slot-event, container-gump-tag, context-menu-event, grid-container-window, grid-loot-window, health-bar-window, server-gump, input-consume, host-hotkeys, mod-hotkey-fired, mod-hotkey-bindings, world-single-click, item-drop-sent, item-move-result, mod-options-schema, mod-options-values, player-buffs, grabbed-item, player-skills, stat-locks, local-target-result-event, targeting-state, ui-anchorable, border-color, uo-button, computed-node, container-item-ui, ui-custom, editable-text, ui-hover, ui-hover-tint, ui-name, ui-pick, ui-resizable, ui-right-click, scroll-position, ui-scrollbar, stat-lock-button, status-bar-window, mod-supersedes, ui-surface, text-caret, text-completion-state, text-hue, text-spans, text-wrap, ui-tooltip, mob-animation, mobile-steps, combat-book-window, house-design-window, journal-window, menu-gump-window, mini-map-window, paperdoll-window, party-invite-window, party-manifest-window, profile-window, racial-book-window, server-gump-closed-event, server-gump-opened-event, skills-window, spellbook-window, split-menu-window, tip-notice-window, trade-window, mod-move-request, party, spellbooks, player-steps, character-selection, login-errors-info-event, server-selection-info-event, clipboard-set, input-focus, grid-placement, grid-placement-names, grid-template, masked-text, text-clipboard-action, text-completion, text-completion-pick, ui-tooltip-serial, world-map-marker, world-map-self-label};
+  use types.{hits, mana, stamina, player-data, serial, graphic, hue, world-position, notoriety, entity-name, amount, node, text, text-font, text-color, background-color, border-radius, child-of, global-z-index, interaction, mouse-input, keyboard-input, chat-message, prompt-opened-event, time, equipment-slots, facing, entity-properties, server-flags, container-slot-position, game-context, game-settings, game-option-lock, game-options, game-state, container-window, container-positions, container-slot-event, container-gump-tag, context-menu-event, grid-container-window, grid-loot-window, health-bar-window, server-gump, input-consume, host-hotkeys, mod-hotkey-fired, mod-hotkey-bindings, world-single-click, item-drop-sent, item-move-result, mod-options-schema, mod-options-values, player-buffs, grabbed-item, player-skills, stat-locks, local-target-result-event, targeting-state, ui-anchorable, border-color, uo-button, computed-node, container-item-ui, ui-custom, editable-text, ui-hover, ui-hover-tint, ui-name, ui-pick, ui-resizable, ui-right-click, scroll-position, ui-scrollbar, stat-lock-button, status-bar-window, mod-supersedes, ui-surface, text-caret, text-hue, text-spans, text-wrap, ui-tooltip, mob-animation, mobile-steps, combat-book-window, house-design-window, journal-window, menu-gump-window, mini-map-window, paperdoll-window, party-invite-window, party-manifest-window, profile-window, racial-book-window, server-gump-closed-event, server-gump-opened-event, skills-window, spellbook-window, split-menu-window, tip-notice-window, trade-window, mod-move-request, party, spellbooks, player-steps, character-selection, login-errors-info-event, server-selection-info-event, input-focus, grid-placement, grid-placement-names, grid-template, text-completion, world-map-marker, world-map-self-label, container-event, top-bar, clipboard};
 
   resource entity-builder {
     id: func() -> entity;
@@ -1959,11 +2271,8 @@ interface components {
     text-input: func() -> entity-builder;
     text-spans: func(v: text-spans) -> entity-builder;
     text-wrap: func(v: text-wrap) -> entity-builder;
+    topbar: func(v: top-bar) -> entity-builder;
     tooltip: func(v: ui-tooltip) -> entity-builder;
-    topbar-bg: func() -> entity-builder;
-    topbar-button: func() -> entity-builder;
-    topbar-full: func() -> entity-builder;
-    topbar-root: func() -> entity-builder;
     buff: func() -> entity-builder;
     combat-book: func(v: combat-book-window) -> entity-builder;
     house-design: func(v: house-design-window) -> entity-builder;
@@ -1992,9 +2301,7 @@ interface components {
     grid-placement: func(v: grid-placement) -> entity-builder;
     grid-placement-names: func(v: grid-placement-names) -> entity-builder;
     grid-template: func(v: grid-template) -> entity-builder;
-    masked-text: func(v: masked-text) -> entity-builder;
     read-only-text: func() -> entity-builder;
-    tooltip-serial: func(v: ui-tooltip-serial) -> entity-builder;
     marker: func(v: world-map-marker) -> entity-builder;
   }
 
@@ -2180,6 +2487,10 @@ interface components {
 
   set-text-wrap: func(q: borrow<query>, e: entity, term: u8, v: text-wrap);
 
+  column-topbar: func(q: borrow<query>, term: u8) -> list<top-bar>;
+
+  set-topbar: func(q: borrow<query>, e: entity, term: u8, v: top-bar);
+
   column-tooltip: func(q: borrow<query>, term: u8) -> list<ui-tooltip>;
 
   set-tooltip: func(q: borrow<query>, e: entity, term: u8, v: ui-tooltip);
@@ -2260,14 +2571,6 @@ interface components {
 
   set-grid-template: func(q: borrow<query>, e: entity, term: u8, v: grid-template);
 
-  column-masked-text: func(q: borrow<query>, term: u8) -> list<masked-text>;
-
-  set-masked-text: func(q: borrow<query>, e: entity, term: u8, v: masked-text);
-
-  column-tooltip-serial: func(q: borrow<query>, term: u8) -> list<ui-tooltip-serial>;
-
-  set-tooltip-serial: func(q: borrow<query>, e: entity, term: u8, v: ui-tooltip-serial);
-
   column-marker: func(q: borrow<query>, term: u8) -> list<world-map-marker>;
 
   set-marker: func(q: borrow<query>, e: entity, term: u8, v: world-map-marker);
@@ -2285,6 +2588,12 @@ interface components {
   set-resource-context: func(c: borrow<commands>, v: game-context);
 
   get-settings: func(r: borrow<res>) -> option<game-settings>;
+
+  get-options: func(r: borrow<res>) -> option<game-options>;
+
+  put-options: func(r: borrow<res>, v: game-options);
+
+  set-resource-options: func(c: borrow<commands>, v: game-options);
 
   get-state: func(r: borrow<res>) -> option<game-state>;
 
@@ -2330,19 +2639,11 @@ interface components {
 
   get-text-caret: func(r: borrow<res>) -> option<text-caret>;
 
-  get-text-completion-state: func(r: borrow<res>) -> option<text-completion-state>;
-
   get-party: func(r: borrow<res>) -> option<party>;
 
   get-player-spellbook: func(r: borrow<res>) -> option<spellbooks>;
 
   get-steps: func(r: borrow<res>) -> option<player-steps>;
-
-  get-clipboard-set: func(r: borrow<res>) -> option<clipboard-set>;
-
-  put-clipboard-set: func(r: borrow<res>, v: clipboard-set);
-
-  set-resource-clipboard-set: func(c: borrow<commands>, v: clipboard-set);
 
   get-focused-input: func(r: borrow<res>) -> option<input-focus>;
 
@@ -2350,23 +2651,11 @@ interface components {
 
   set-resource-focused-input: func(c: borrow<commands>, v: input-focus);
 
-  get-text-clipboard-action: func(r: borrow<res>) -> option<text-clipboard-action>;
-
-  put-text-clipboard-action: func(r: borrow<res>, v: text-clipboard-action);
-
-  set-resource-text-clipboard-action: func(c: borrow<commands>, v: text-clipboard-action);
-
   get-text-completion: func(r: borrow<res>) -> option<text-completion>;
 
   put-text-completion: func(r: borrow<res>, v: text-completion);
 
   set-resource-text-completion: func(c: borrow<commands>, v: text-completion);
-
-  get-text-completion-pick: func(r: borrow<res>) -> option<text-completion-pick>;
-
-  put-text-completion-pick: func(r: borrow<res>, v: text-completion-pick);
-
-  set-resource-text-completion-pick: func(c: borrow<commands>, v: text-completion-pick);
 
   get-self-label: func(r: borrow<res>) -> option<world-map-self-label>;
 
@@ -2382,13 +2671,13 @@ interface components {
 
   read-prompt: func(e: borrow<events>) -> list<prompt-opened-event>;
 
-  send-container-closed: func(c: borrow<commands>, v: container-closed-event);
+  send-clipboard: func(c: borrow<commands>, v: clipboard);
 
-  read-container-closed: func(e: borrow<events>) -> list<container-closed-event>;
+  read-clipboard: func(e: borrow<events>) -> list<clipboard>;
 
-  send-container-opened: func(c: borrow<commands>, v: container-opened-event);
+  send-container-event: func(c: borrow<commands>, v: container-event);
 
-  read-container-opened: func(e: borrow<events>) -> list<container-opened-event>;
+  read-container-event: func(e: borrow<events>) -> list<container-event>;
 
   send-container-slot: func(c: borrow<commands>, v: container-slot-event);
 
@@ -2457,8 +2746,8 @@ interface components {
 
 world mod {
   import tinyecs:modding/ecs@0.1.0;
-  import host;
   import types;
+  import host;
   import assets;
   import actions;
   import packets;

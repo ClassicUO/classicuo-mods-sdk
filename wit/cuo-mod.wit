@@ -5,10 +5,11 @@
 /// type paths ("cuo:ent/graphic", "cuo:player/hits", ...), listed in
 /// docs/modding-reference.md. A curated set of them also has typed records and functions
 /// (`types` / `components`, generated at the end of this file); the rest is JSON.
-package cuo:modding@0.2.0;
+package cuo:modding@0.3.0;
 
 interface host {
     use tinyecs:modding/ecs@0.1.0.{entity};
+    use types.{key-code};
 
     /// Where `storage-get` / `storage-set` keep the mod's blob.
     enum scope {
@@ -34,12 +35,6 @@ interface host {
     /// Replaces the mod's stored blob. Written to disk immediately.
     storage-set: func(scope: scope, value: string);
 
-    /// A point in UI coordinates: the space a `cuo:ui/node`'s `left` / `top` are in.
-    record screen-point {
-        x: f32,
-        y: f32,
-    }
-
     /// A rectangle in UI coordinates.
     record screen-rect {
         x: f32,
@@ -51,17 +46,29 @@ interface host {
     /// The game world's viewport in UI coordinates; none off the game screen.
     game-viewport: func() -> option<screen-rect>;
 
-    /// Where the centre of world tile (x, y) at height z is drawn, in UI coordinates,
-    /// with the camera, zoom and the player's walk offset applied. It can lie outside
-    /// `game-viewport`: clamp or cull against it. None off the game screen.
-    world-to-screen: func(x: u16, y: u16, z: s8) -> option<screen-point>;
+    /// Plays a WAV file once, not positioned, at the player's sound volume times `volume`
+    /// (0..1). `wav` is the whole file (e.g. read from the mod's own folder): uncompressed PCM,
+    /// 8 or 16 bit, mono or stereo. False when it isn't such a file.
+    play-wav: func(wav: list<u8>, volume: f32) -> bool;
 
-    /// Where an entity on the ground stands (the centre of its tile, i.e. its feet), in
-    /// UI coordinates, including its own walk offset so an overlay follows it smoothly
-    /// between tiles. Like `world-to-screen` it can lie outside the viewport. None when
-    /// the entity has no world position (unknown, or inside a container) or off the game
-    /// screen. Call it every frame you draw: it is the position for this frame only.
-    entity-screen-position: func(e: entity) -> option<screen-point>;
+    /// A picture of the client window: `width` * `height` RGBA pixels, rows from the top.
+    record screenshot {
+        width: u32,
+        height: u32,
+        rgba: list<u8>,
+    }
+
+    /// Asks for a picture of the next frame the client draws.
+    request-screenshot: func();
+
+    /// The picture `request-screenshot` asked for, once it is drawn (a frame or two later).
+    /// None until then, and on a host that can't read its frame back.
+    take-screenshot: func() -> option<screenshot>;
+
+    /// A key's name on the player's layout, as `key.name` gives it for a key pressed now:
+    /// what it types unshifted ("ò", "+", "<") or its own name ("F1", "Enter"). For naming a
+    /// saved key. None for `unidentified`.
+    key-name: func(key: key-code) -> option<string>;
 
     /// What `page-edit` changes on an element of a page.
     variant page-change {
@@ -85,17 +92,22 @@ interface host {
     /// `Data/Mods/<mod>/ui/<name>.html` and `.css` (link the sheet from the html), where the
     /// player's edited copy wins and reloads on save. None when `name` isn't letters, digits,
     /// `-` and `_`. The window closes with the mod.
-    page-open: func(name: string, html: string, css: string) -> option<entity>;
+    /// With `at` (x, y) it is always a new window of that page, there: one page, many windows
+    /// (one per container). The result is the window root, which the mod may size and put
+    /// its own components on.
+    page-open: func(name: string, html: string, css: string, at: option<tuple<s32, s32>>) -> option<entity>;
 
-    /// Like `page-open`, but always a new window of that page, at (x, y): one page, many
-    /// windows (one per container). The result is the window root, which the mod may size
-    /// and put its own components on.
-    page-spawn: func(name: string, html: string, css: string, x: s32, y: s32) -> option<entity>;
+    /// The element of a page `page-edit` changes: by its HTML `id`, or an element from
+    /// `page-clone` / `page-element`.
+    variant page-target {
+        id(string),
+        element(entity),
+    }
 
-    /// Changes the element with this HTML `id`. Kept and re-applied after every reload of the
-    /// page, so call it any time, also before the page has loaded. Repeating a change costs
-    /// nothing.
-    page-edit: func(page: entity, id: string, change: page-change);
+    /// Changes an element of the page. A change by `id` is kept and re-applied after every
+    /// reload of the page, so call it any time, also before the page has loaded; one on an
+    /// `element` is not (a reload makes new elements). Repeating a change costs nothing.
+    page-edit: func(page: entity, target: page-target, change: page-change);
 
     /// The value of a text input, checkbox ("true" / "false") or slider. None when there is no
     /// such element.
@@ -124,9 +136,6 @@ interface host {
     /// The element with `data-part="<part>"` inside `element` (a clone's fields: template ids aren't registered).
     page-part: func(page: entity, element: entity, part: string) -> option<entity>;
 
-    /// `page-edit` for an element from `page-clone` or `page-element`. Not re-applied after a
-    /// reload: the element is gone by then.
-    page-edit-element: func(page: entity, element: entity, change: page-change);
 }
 
 /// Raw UO packets, both ways. A packet is the full wire bytes, id first. Prefer
@@ -349,6 +358,12 @@ interface assets {
     record skill { index: u16, name: string, has-action: bool }
     skills: func() -> list<skill>;
 
+    /// One speech.mul entry: the keyword id the client sends and its text as the file has it
+    /// ("*bank*": a `*` at an end lets the keyword sit anywhere on that side of the speech).
+    record speech-keyword { id: u16, text: string }
+    /// The client's speech.mul, in file order; empty when the client has none.
+    speech: func() -> list<speech-keyword>;
+
     // ── overrides ──
     // Replace an asset in memory: every reader sees it (world, UI, other mods). Applied
     // from the next frame (queued until the assets are loaded); lost on exit; reverted
@@ -439,10 +454,8 @@ interface actions {
 
     // ── movement ──
     walk: func(dir: direction, run: bool);
-    /// Pathfinds to a tile.
-    walk-to: func(at: point);
-    /// Like `walk-to`, stopping once within `distance` tiles of `at`.
-    walk-to-within: func(at: point, distance: u32);
+    /// Pathfinds to a tile, stopping once within `distance` tiles of it (0: on it).
+    walk-to: func(at: point, distance: u32);
     cancel-walk-to: func();
     open-door: func();
     resync: func();
@@ -807,10 +820,175 @@ interface types {
         x2-pressed: bool,
     }
 
-    /// `cuo:input/keyboard`
+    /// `KeyCode`: a key's place on the keyboard, the same on every layout: the W3C
+    /// `KeyboardEvent.code` (`semicolon` is the key right of L, which types "ò" in Italian).
+    /// `unidentified` = no key. Ctrl, Shift and Alt are not keys here: they are `key-mods`.
+    enum key-code {
+        unidentified,
+        backquote,
+        backslash,
+        bracket-left,
+        bracket-right,
+        comma,
+        digit0,
+        digit1,
+        digit2,
+        digit3,
+        digit4,
+        digit5,
+        digit6,
+        digit7,
+        digit8,
+        digit9,
+        equal,
+        intl-backslash,
+        intl-ro,
+        intl-yen,
+        key-a,
+        key-b,
+        key-c,
+        key-d,
+        key-e,
+        key-f,
+        key-g,
+        key-h,
+        key-i,
+        key-j,
+        key-k,
+        key-l,
+        key-m,
+        key-n,
+        key-o,
+        key-p,
+        key-q,
+        key-r,
+        key-s,
+        key-t,
+        key-u,
+        key-v,
+        key-w,
+        key-x,
+        key-y,
+        key-z,
+        minus,
+        period,
+        quote,
+        semicolon,
+        slash,
+        backspace,
+        caps-lock,
+        context-menu,
+        enter,
+        super-left,
+        super-right,
+        space,
+        tab,
+        convert,
+        kana-mode,
+        lang1,
+        lang2,
+        non-convert,
+        delete,
+        end,
+        help,
+        home,
+        insert,
+        page-down,
+        page-up,
+        arrow-down,
+        arrow-left,
+        arrow-right,
+        arrow-up,
+        num-lock,
+        numpad0,
+        numpad1,
+        numpad2,
+        numpad3,
+        numpad4,
+        numpad5,
+        numpad6,
+        numpad7,
+        numpad8,
+        numpad9,
+        numpad-add,
+        numpad-comma,
+        numpad-decimal,
+        numpad-divide,
+        numpad-enter,
+        numpad-equal,
+        numpad-multiply,
+        numpad-subtract,
+        escape,
+        f1,
+        f2,
+        f3,
+        f4,
+        f5,
+        f6,
+        f7,
+        f8,
+        f9,
+        f10,
+        f11,
+        f12,
+        f13,
+        f14,
+        f15,
+        f16,
+        f17,
+        f18,
+        f19,
+        f20,
+        f21,
+        f22,
+        f23,
+        f24,
+        print-screen,
+        scroll-lock,
+        pause,
+        browser-back,
+        browser-favorites,
+        browser-forward,
+        browser-home,
+        browser-refresh,
+        browser-search,
+        browser-stop,
+        launch-app1,
+        launch-app2,
+        launch-mail,
+        media-play-pause,
+        media-select,
+        media-stop,
+        media-track-next,
+        media-track-previous,
+        audio-volume-down,
+        audio-volume-mute,
+        audio-volume-up,
+        sleep
+    }
+
+    /// `KeyMods`: the modifiers held with a key.
+    record key-mods {
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+    }
+
+    /// `Key`: a key with the modifiers held. `name` is what the key types on the player's
+    /// layout, unshifted ("ò", "+"), or its own name ("F1", "Enter"); the host fills it, and
+    /// ignores it in what a mod writes.
+    record key {
+        code: key-code,
+        name: string,
+        mods: key-mods,
+    }
+
+    /// `cuo:input/keyboard`: the keys down now, those pressed this frame, and the modifiers
+    /// held (also with no other key down).
     record keyboard-input {
-        pressed: list<s32>,
-        pressed-once: list<s32>,
+        pressed: list<key>,
+        pressed-once: list<key>,
+        mods: key-mods,
     }
 
     /// `ChatKind`
@@ -891,6 +1069,13 @@ interface types {
         season: u8,
         client-version: u32,
         use-old-status-gump: bool,
+        /// The classicuo.org shard this session plays, set by the client's launcher (a write
+        /// ignores the shard fields): 0 = none (a desktop session, or a client built without the
+        /// launcher). The web client's `shard.id`, its `${shardId}|${serial}` keys.
+        shard-id: s32,
+        shard-name: string,
+        /// The shard's rules as the shard list sends them (the web's `ShardRules` JSON); "" when none.
+        shard-rules: string,
     }
 
     /// `cuo:game/settings`
@@ -906,16 +1091,6 @@ interface types {
         speech-hue: u16,
         always-run: bool,
         highlight-game-objects: bool,
-    }
-
-    /// `cuo:game/shard`: the classicuo.org shard this session plays (set by the client's launcher;
-    /// read-only). `id` 0 = none (a desktop session, or a client built without the launcher).
-    record game-shard {
-        /// The classicuo.org shard id (the web client's `shard.id`, `${shardId}|${serial}` keys).
-        id: s32,
-        name: string,
-        /// The shard's rules as the shard list sends them (the web's `ShardRules` JSON); "" when none.
-        rules: string,
     }
 
     /// One `game-options` field the shard's rules lock: a write that changes it is refused.
@@ -1100,16 +1275,13 @@ interface types {
         serial: u32,
     }
 
-    /// `cuo:gump/container-closed`
-    record container-closed-event {
+    /// `cuo:gump/container-event`: a container window opened (`opened`; `graphic` is its gump,
+    /// 0xFFFF when the agent opened it) or closed (`user-initiated`: by the player).
+    record container-event {
         serial: u32,
-        user-initiated: bool,
-    }
-
-    /// `cuo:gump/container-opened`
-    record container-opened-event {
-        serial: u32,
+        opened: bool,
         graphic: u16,
+        user-initiated: bool,
     }
 
     /// `ContainerPosition`
@@ -1229,15 +1401,12 @@ interface types {
     /// `cuo:input/consume`
     record input-consume {
         mouse: u8,
-        key: u32,
+        key: key-code,
     }
 
     /// `HostHotkey`
     record host-hotkey {
-        key: s32,
-        ctrl: bool,
-        shift: bool,
-        alt: bool,
+        key: key,
         action: string,
     }
 
@@ -1249,22 +1418,18 @@ interface types {
     /// `cuo:input/hotkey`
     record mod-hotkey-fired {
         name: string,
-        key: s32,
+        key: key,
         mouse: s32,
-        ctrl: bool,
-        shift: bool,
-        alt: bool,
         from-mod: bool,
     }
 
     /// `ModHotkeyBinding`
+    /// A key binding (`key.code` set, `mouse` 0) or a mouse one (`key.code` unidentified, the
+    /// modifiers in `key.mods`); `key.name` is ignored.
     record mod-hotkey-binding {
         name: string,
-        key: s32,
+        key: key,
         mouse: s32,
-        ctrl: bool,
-        shift: bool,
-        alt: bool,
         consume: bool,
     }
 
@@ -1598,11 +1763,6 @@ interface types {
         row-height: f32,
     }
 
-    /// `cuo:ui/text-completion-state`
-    record text-completion-state {
-        selected: s32,
-    }
-
     /// `cuo:ui/text-hue`
     record text-hue {
         value: u16,
@@ -1628,10 +1788,26 @@ interface types {
         kind: text-wrap-kind,
     }
 
-    /// `cuo:ui/tooltip`
+    /// The part of the top bar an entity is: the bar itself (`root`), its drag handle (`bg`), the
+    /// full-width row (`full`) or a button on it (`button`).
+    enum top-bar-part {
+        root,
+        bg,
+        full,
+        button,
+    }
+
+    /// `cuo:ui/topbar`
+    record top-bar {
+        part: top-bar-part,
+    }
+
+    /// `cuo:ui/tooltip`: `text` wrapped at `max-width`, or with `serial` not 0 the properties
+    /// of that object (the server's tooltip).
     record ui-tooltip {
         text: string,
         max-width: s32,
+        serial: u32,
     }
 
     /// `cuo:ent/animation`
@@ -1973,9 +2149,12 @@ interface types {
         servers: list<server-info>,
     }
 
-    /// `cuo:ui/clipboard-set`
-    record clipboard-set {
-        seq: s32,
+    /// `cuo:ui/clipboard`, sent by a mod. `entity` 0: puts `text` on the system clipboard.
+    /// Otherwise a copy (`action` 0), cut (1) or paste (2) in that text input, as its context
+    /// menu does; ignored once the input lost focus.
+    record clipboard {
+        entity: u64,
+        action: s32,
         text: string,
     }
 
@@ -2069,36 +2248,16 @@ interface types {
         row-names: list<grid-line-names>,
     }
 
-    /// `cuo:ui/masked-text`
-    record masked-text {
-        value: string,
-        mask-char: char,
-    }
-
-    /// `cuo:ui/text-clipboard-action`
-    record text-clipboard-action {
-        entity: u64,
-        action: s32,
-        seq: s32,
-    }
-
-    /// `cuo:ui/text-completion`
+    /// `cuo:ui/text-completion`: the suggestions under the caret of a text input. A mod offers
+    /// `items` for the word `prefix` of input `entity`; `selected` is the row the player
+    /// highlighted (-1 none, or nothing focused: the host's, a write ignores it). A write with
+    /// `pick` some(i) puts item i in the input, once (reads give none).
     record text-completion {
         entity: u64,
         prefix: string,
         items: list<string>,
-    }
-
-    /// `cuo:ui/text-completion-pick`
-    record text-completion-pick {
-        entity: u64,
-        index: s32,
-        seq: s32,
-    }
-
-    /// `cuo:ui/tooltip-serial`
-    record ui-tooltip-serial {
-        serial: u32,
+        selected: s32,
+        pick: option<u32>,
     }
 
     /// `cuo:worldmap/marker`
@@ -2126,7 +2285,7 @@ interface types {
 /// signature when it binds it.
 interface components {
     use tinyecs:modding/ecs@0.1.0.{commands, query, res, events, entity};
-    use types.{hits, mana, stamina, player-data, serial, graphic, hue, world-position, notoriety, entity-name, amount, node, text, text-font, text-color, background-color, border-radius, child-of, global-z-index, interaction, mouse-input, keyboard-input, chat-message, prompt-opened-event, time, equipment-slots, facing, entity-properties, server-flags, container-slot-position, game-context, game-settings, game-shard, game-option-lock, game-options, game-state, container-window, container-closed-event, container-opened-event, container-positions, container-slot-event, container-gump-tag, context-menu-event, grid-container-window, grid-loot-window, health-bar-window, server-gump, input-consume, host-hotkeys, mod-hotkey-fired, mod-hotkey-bindings, world-single-click, item-drop-sent, item-move-result, mod-options-schema, mod-options-values, player-buffs, grabbed-item, player-skills, stat-locks, local-target-result-event, targeting-state, ui-anchorable, border-color, uo-button, computed-node, container-item-ui, ui-custom, editable-text, ui-hover, ui-hover-tint, ui-name, ui-pick, ui-resizable, ui-right-click, scroll-position, ui-scrollbar, stat-lock-button, status-bar-window, mod-supersedes, ui-surface, text-caret, text-completion-state, text-hue, text-spans, text-wrap, ui-tooltip, mob-animation, mobile-steps, combat-book-window, house-design-window, journal-window, menu-gump-window, mini-map-window, paperdoll-window, party-invite-window, party-manifest-window, profile-window, racial-book-window, server-gump-closed-event, server-gump-opened-event, skills-window, spellbook-window, split-menu-window, tip-notice-window, trade-window, mod-move-request, party, spellbooks, player-steps, character-selection, login-errors-info-event, server-selection-info-event, clipboard-set, input-focus, grid-placement, grid-placement-names, grid-template, masked-text, text-clipboard-action, text-completion, text-completion-pick, ui-tooltip-serial, world-map-marker, world-map-self-label};
+    use types.{hits, mana, stamina, player-data, serial, graphic, hue, world-position, notoriety, entity-name, amount, node, text, text-font, text-color, background-color, border-radius, child-of, global-z-index, interaction, mouse-input, keyboard-input, chat-message, prompt-opened-event, time, equipment-slots, facing, entity-properties, server-flags, container-slot-position, game-context, game-settings, game-option-lock, game-options, game-state, container-window, container-positions, container-slot-event, container-gump-tag, context-menu-event, grid-container-window, grid-loot-window, health-bar-window, server-gump, input-consume, host-hotkeys, mod-hotkey-fired, mod-hotkey-bindings, world-single-click, item-drop-sent, item-move-result, mod-options-schema, mod-options-values, player-buffs, grabbed-item, player-skills, stat-locks, local-target-result-event, targeting-state, ui-anchorable, border-color, uo-button, computed-node, container-item-ui, ui-custom, editable-text, ui-hover, ui-hover-tint, ui-name, ui-pick, ui-resizable, ui-right-click, scroll-position, ui-scrollbar, stat-lock-button, status-bar-window, mod-supersedes, ui-surface, text-caret, text-hue, text-spans, text-wrap, ui-tooltip, mob-animation, mobile-steps, combat-book-window, house-design-window, journal-window, menu-gump-window, mini-map-window, paperdoll-window, party-invite-window, party-manifest-window, profile-window, racial-book-window, server-gump-closed-event, server-gump-opened-event, skills-window, spellbook-window, split-menu-window, tip-notice-window, trade-window, mod-move-request, party, spellbooks, player-steps, character-selection, login-errors-info-event, server-selection-info-event, input-focus, grid-placement, grid-placement-names, grid-template, text-completion, world-map-marker, world-map-self-label, container-event, top-bar, clipboard};
 
     /// Inserts components on one entity, chained: each method queues one insert and
     /// returns a new builder for the same entity.
@@ -2233,16 +2392,10 @@ interface components {
         text-spans: func(v: text-spans) -> entity-builder;
         /// Inserts `cuo:ui/text-wrap`.
         text-wrap: func(v: text-wrap) -> entity-builder;
+        /// Inserts `cuo:ui/topbar`.
+        topbar: func(v: top-bar) -> entity-builder;
         /// Inserts `cuo:ui/tooltip`.
         tooltip: func(v: ui-tooltip) -> entity-builder;
-        /// Inserts `cuo:ui/topbar-bg`.
-        topbar-bg: func() -> entity-builder;
-        /// Inserts `cuo:ui/topbar-button`.
-        topbar-button: func() -> entity-builder;
-        /// Inserts `cuo:ui/topbar-full`.
-        topbar-full: func() -> entity-builder;
-        /// Inserts `cuo:ui/topbar-root`.
-        topbar-root: func() -> entity-builder;
         /// Inserts `cuo:gump/buff`.
         buff: func() -> entity-builder;
         /// Inserts `cuo:gump/combat-book`.
@@ -2299,12 +2452,8 @@ interface components {
         grid-placement-names: func(v: grid-placement-names) -> entity-builder;
         /// Inserts `cuo:ui/grid-template`.
         grid-template: func(v: grid-template) -> entity-builder;
-        /// Inserts `cuo:ui/masked-text`.
-        masked-text: func(v: masked-text) -> entity-builder;
         /// Inserts `cuo:ui/read-only-text`.
         read-only-text: func() -> entity-builder;
-        /// Inserts `cuo:ui/tooltip-serial`.
-        tooltip-serial: func(v: ui-tooltip-serial) -> entity-builder;
         /// Inserts `cuo:worldmap/marker`.
         marker: func(v: world-map-marker) -> entity-builder;
     }
@@ -2592,6 +2741,12 @@ interface components {
     /// Writes `cuo:ui/text-wrap` back through the `mut` reading term `term`.
     set-text-wrap: func(q: borrow<query>, e: entity, term: u8, v: text-wrap);
 
+    /// `cuo:ui/topbar` of every matched entity, aligned with `query.entities`. Traps unless
+    /// reading term `term` is `cuo:ui/topbar`.
+    column-topbar: func(q: borrow<query>, term: u8) -> list<top-bar>;
+    /// Writes `cuo:ui/topbar` back through the `mut` reading term `term`.
+    set-topbar: func(q: borrow<query>, e: entity, term: u8, v: top-bar);
+
     /// `cuo:ui/tooltip` of every matched entity, aligned with `query.entities`. Traps unless
     /// reading term `term` is `cuo:ui/tooltip`.
     column-tooltip: func(q: borrow<query>, term: u8) -> list<ui-tooltip>;
@@ -2714,18 +2869,6 @@ interface components {
     /// Writes `cuo:ui/grid-template` back through the `mut` reading term `term`.
     set-grid-template: func(q: borrow<query>, e: entity, term: u8, v: grid-template);
 
-    /// `cuo:ui/masked-text` of every matched entity, aligned with `query.entities`. Traps unless
-    /// reading term `term` is `cuo:ui/masked-text`.
-    column-masked-text: func(q: borrow<query>, term: u8) -> list<masked-text>;
-    /// Writes `cuo:ui/masked-text` back through the `mut` reading term `term`.
-    set-masked-text: func(q: borrow<query>, e: entity, term: u8, v: masked-text);
-
-    /// `cuo:ui/tooltip-serial` of every matched entity, aligned with `query.entities`. Traps unless
-    /// reading term `term` is `cuo:ui/tooltip-serial`.
-    column-tooltip-serial: func(q: borrow<query>, term: u8) -> list<ui-tooltip-serial>;
-    /// Writes `cuo:ui/tooltip-serial` back through the `mut` reading term `term`.
-    set-tooltip-serial: func(q: borrow<query>, e: entity, term: u8, v: ui-tooltip-serial);
-
     /// `cuo:worldmap/marker` of every matched entity, aligned with `query.entities`. Traps unless
     /// reading term `term` is `cuo:worldmap/marker`.
     column-marker: func(q: borrow<query>, term: u8) -> list<world-map-marker>;
@@ -2751,9 +2894,6 @@ interface components {
 
     /// The `cuo:game/settings` resource parameter's value; none when the host has none.
     get-settings: func(r: borrow<res>) -> option<game-settings>;
-
-    /// The `cuo:game/shard` resource parameter's value; none when the host has none.
-    get-shard: func(r: borrow<res>) -> option<game-shard>;
 
     /// The `cuo:game/options` resource parameter's value; none when the host has none.
     get-options: func(r: borrow<res>) -> option<game-options>;
@@ -2825,9 +2965,6 @@ interface components {
     /// The `cuo:ui/text-caret` resource parameter's value; none when the host has none.
     get-text-caret: func(r: borrow<res>) -> option<text-caret>;
 
-    /// The `cuo:ui/text-completion-state` resource parameter's value; none when the host has none.
-    get-text-completion-state: func(r: borrow<res>) -> option<text-completion-state>;
-
     /// The `cuo:player/party` resource parameter's value; none when the host has none.
     get-party: func(r: borrow<res>) -> option<party>;
 
@@ -2837,14 +2974,6 @@ interface components {
     /// The `cuo:player/steps` resource parameter's value; none when the host has none.
     get-steps: func(r: borrow<res>) -> option<player-steps>;
 
-    /// The `cuo:ui/clipboard-set` resource parameter's value; none when the host has none.
-    get-clipboard-set: func(r: borrow<res>) -> option<clipboard-set>;
-    /// Writes the `cuo:ui/clipboard-set` resource through an `add-res-mut` parameter (now: a
-    /// `get-clipboard-set` after it reads the new value).
-    put-clipboard-set: func(r: borrow<res>, v: clipboard-set);
-    /// Sets the `cuo:ui/clipboard-set` resource (deferred, in order with the call's commands).
-    set-resource-clipboard-set: func(c: borrow<commands>, v: clipboard-set);
-
     /// The `cuo:ui/focused-input` resource parameter's value; none when the host has none.
     get-focused-input: func(r: borrow<res>) -> option<input-focus>;
     /// Writes the `cuo:ui/focused-input` resource through an `add-res-mut` parameter (now: a
@@ -2853,14 +2982,6 @@ interface components {
     /// Sets the `cuo:ui/focused-input` resource (deferred, in order with the call's commands).
     set-resource-focused-input: func(c: borrow<commands>, v: input-focus);
 
-    /// The `cuo:ui/text-clipboard-action` resource parameter's value; none when the host has none.
-    get-text-clipboard-action: func(r: borrow<res>) -> option<text-clipboard-action>;
-    /// Writes the `cuo:ui/text-clipboard-action` resource through an `add-res-mut` parameter (now: a
-    /// `get-text-clipboard-action` after it reads the new value).
-    put-text-clipboard-action: func(r: borrow<res>, v: text-clipboard-action);
-    /// Sets the `cuo:ui/text-clipboard-action` resource (deferred, in order with the call's commands).
-    set-resource-text-clipboard-action: func(c: borrow<commands>, v: text-clipboard-action);
-
     /// The `cuo:ui/text-completion` resource parameter's value; none when the host has none.
     get-text-completion: func(r: borrow<res>) -> option<text-completion>;
     /// Writes the `cuo:ui/text-completion` resource through an `add-res-mut` parameter (now: a
@@ -2868,14 +2989,6 @@ interface components {
     put-text-completion: func(r: borrow<res>, v: text-completion);
     /// Sets the `cuo:ui/text-completion` resource (deferred, in order with the call's commands).
     set-resource-text-completion: func(c: borrow<commands>, v: text-completion);
-
-    /// The `cuo:ui/text-completion-pick` resource parameter's value; none when the host has none.
-    get-text-completion-pick: func(r: borrow<res>) -> option<text-completion-pick>;
-    /// Writes the `cuo:ui/text-completion-pick` resource through an `add-res-mut` parameter (now: a
-    /// `get-text-completion-pick` after it reads the new value).
-    put-text-completion-pick: func(r: borrow<res>, v: text-completion-pick);
-    /// Sets the `cuo:ui/text-completion-pick` resource (deferred, in order with the call's commands).
-    set-resource-text-completion-pick: func(c: borrow<commands>, v: text-completion-pick);
 
     /// The `cuo:worldmap/self-label` resource parameter's value; none when the host has none.
     get-self-label: func(r: borrow<res>) -> option<world-map-self-label>;
@@ -2895,15 +3008,15 @@ interface components {
     /// The `cuo:chat/prompt` events of an event-reader parameter, in the order they were sent.
     read-prompt: func(e: borrow<events>) -> list<prompt-opened-event>;
 
-    /// Sends `cuo:gump/container-closed` (observers fire, event readers see it next).
-    send-container-closed: func(c: borrow<commands>, v: container-closed-event);
-    /// The `cuo:gump/container-closed` events of an event-reader parameter, in the order they were sent.
-    read-container-closed: func(e: borrow<events>) -> list<container-closed-event>;
+    /// Sends `cuo:ui/clipboard` (observers fire, event readers see it next).
+    send-clipboard: func(c: borrow<commands>, v: clipboard);
+    /// The `cuo:ui/clipboard` events of an event-reader parameter, in the order they were sent.
+    read-clipboard: func(e: borrow<events>) -> list<clipboard>;
 
-    /// Sends `cuo:gump/container-opened` (observers fire, event readers see it next).
-    send-container-opened: func(c: borrow<commands>, v: container-opened-event);
-    /// The `cuo:gump/container-opened` events of an event-reader parameter, in the order they were sent.
-    read-container-opened: func(e: borrow<events>) -> list<container-opened-event>;
+    /// Sends `cuo:gump/container-event` (observers fire, event readers see it next).
+    send-container-event: func(c: borrow<commands>, v: container-event);
+    /// The `cuo:gump/container-event` events of an event-reader parameter, in the order they were sent.
+    read-container-event: func(e: borrow<events>) -> list<container-event>;
 
     /// Sends `cuo:gump/container-slot` (observers fire, event readers see it next).
     send-container-slot: func(c: borrow<commands>, v: container-slot-event);

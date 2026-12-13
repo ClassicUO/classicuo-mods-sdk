@@ -7,7 +7,7 @@
 #nullable enable
 #pragma warning disable CS1591
 using System.Runtime.InteropServices;
-using G = ModWorld.wit.Imports.cuo.modding.v0_2_0;
+using G = ModWorld.wit.Imports.cuo.modding.v0_3_0;
 
 namespace CuoModSdk;
 
@@ -79,25 +79,6 @@ public static partial class Host
     }
 
     /// <summary>
-    /// Where the centre of world tile (x, y) at height z is drawn, in UI coordinates
-    /// (camera, zoom and walk offset applied). Can lie outside <see cref="GameViewport"/>.
-    /// None off the game screen.
-    /// </summary>
-    public static ScreenPoint? WorldToScreen(ushort x, ushort y, sbyte z)
-    {
-        return G.IHostImports.WorldToScreen(x, y, z) is { } p ? new ScreenPoint { X = p.x, Y = p.y } : null;
-    }
-
-    /// <summary>
-    /// Where an entity on the ground stands (its feet), in UI coordinates, including its
-    /// own walk offset. None when it has no world position or off the game screen.
-    /// </summary>
-    public static ScreenPoint? EntityScreenPosition(ulong entity)
-    {
-        return G.IHostImports.EntityScreenPosition(entity) is { } p ? new ScreenPoint { X = p.x, Y = p.y } : null;
-    }
-
-    /// <summary>
     /// What <see cref="PageEdit"/> changes on an element of a page.
     /// </summary>
     public readonly struct PageChange
@@ -122,32 +103,40 @@ public static partial class Host
     }
 
     /// <summary>
+    /// The element of a page <see cref="PageEdit"/> changes: by its HTML `id`, or an element
+    /// from <see cref="PageClone"/> / <see cref="PageElement"/>.
+    /// </summary>
+    public readonly struct PageTarget
+    {
+        internal readonly G.IHostImports.PageTarget Raw;
+        PageTarget(G.IHostImports.PageTarget raw) => Raw = raw;
+
+        public static PageTarget Id(string id) => new(G.IHostImports.PageTarget.Id(id));
+        public static PageTarget Element(ulong element) => new(G.IHostImports.PageTarget.Element(element));
+    }
+
+    /// <summary>
     /// Opens a window showing an HTML/CSS page, or returns the one already open under this
     /// name. `html` and `css` are the mod's built-in page (link the sheet from the html); the
     /// player's edited copy in the mod's `ui` folder wins and reloads on save. None when `name`
     /// isn't letters, digits, `-` and `_`. The window closes with the mod.
+    /// With `at` (x, y) it is always a new window of that page, there (one page, many
+    /// windows). The result is the window root, which the mod may size and put its own
+    /// components on.
     /// </summary>
-    public static ulong? PageOpen(string name, string html, string css)
+    public static ulong? PageOpen(string name, string html, string css, (int X, int Y)? at = null)
     {
-        return G.IHostImports.PageOpen(name, html, css);
+        return G.IHostImports.PageOpen(name, html, css, at is { } p ? (p.X, p.Y) : null);
     }
 
     /// <summary>
-    /// Like <see cref="PageOpen"/>, but always a new window of that page, at (x, y). The result
-    /// is the window root, which the mod may size and put its own components on.
+    /// Changes an element of the page. A change by <see cref="PageTarget.Id"/> is kept and
+    /// re-applied after every reload of the page, so call it any time, also before the page
+    /// has loaded; one on a <see cref="PageTarget.Element"/> is not (a reload makes new elements).
     /// </summary>
-    public static ulong? PageSpawn(string name, string html, string css, int x, int y)
+    public static void PageEdit(ulong page, PageTarget target, PageChange change)
     {
-        return G.IHostImports.PageSpawn(name, html, css, x, y);
-    }
-
-    /// <summary>
-    /// Changes the element with this HTML `id`. Kept and re-applied after every reload of the
-    /// page, so call it any time, also before the page has loaded.
-    /// </summary>
-    public static void PageEdit(ulong page, string id, PageChange change)
-    {
-        G.IHostImports.PageEdit(page, id, change.Raw);
+        G.IHostImports.PageEdit(page, target.Raw, change.Raw);
     }
 
     /// <summary>
@@ -207,21 +196,6 @@ public static partial class Host
     public static ulong? PagePart(ulong page, ulong element, string part)
     {
         return G.IHostImports.PagePart(page, element, part);
-    }
-
-    /// <summary>
-    /// <see cref="PageEdit"/> for an element from <see cref="PageClone"/> or
-    /// <see cref="PageElement"/>. Not re-applied after a reload.
-    /// </summary>
-    public static void PageEditElement(ulong page, ulong element, PageChange change)
-    {
-        G.IHostImports.PageEditElement(page, element, change.Raw);
-    }
-
-    /// <summary>A point in UI coordinates (a node's left / top space).</summary>
-    public struct ScreenPoint
-    {
-        public float X, Y;
     }
 
     /// <summary>A rectangle in UI coordinates.</summary>
@@ -788,11 +762,11 @@ public static partial class Actions
     }
 
     /// <summary>
-    /// Pathfinds to a tile.
+    /// Pathfinds to a tile, stopping once within `distance` tiles of it (0: on it).
     /// </summary>
-    public static void WalkTo(Point at)
+    public static void WalkTo(Point at, uint distance)
     {
-        G.IActionsImports.WalkTo(Lower(at));
+        G.IActionsImports.WalkTo(Lower(at), distance);
     }
 
     public static void CancelWalkTo()

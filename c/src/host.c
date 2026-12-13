@@ -51,6 +51,12 @@ bool cuo_resolve_serial(uint32_t serial, cuo_entity *out)
     return true;
 }
 
+const char *cuo_key_name(cuo_KeyCode key)
+{
+    cuo_wit_string_t s;
+    return cuo_modding_host_key_name(key, &s) ? take_string(&s) : NULL;
+}
+
 bool cuo_game_viewport(float *x, float *y, float *w, float *h)
 {
     cuo_modding_host_screen_rect_t r;
@@ -61,27 +67,6 @@ bool cuo_game_viewport(float *x, float *y, float *w, float *h)
     if (w) *w = r.width;
     if (h) *h = r.height;
     return true;
-}
-
-static bool point_out(bool ok, const cuo_modding_host_screen_point_t *p, float *sx, float *sy)
-{
-    if (!ok)
-        return false;
-    if (sx) *sx = p->x;
-    if (sy) *sy = p->y;
-    return true;
-}
-
-bool cuo_world_to_screen(uint16_t x, uint16_t y, int8_t z, float *sx, float *sy)
-{
-    cuo_modding_host_screen_point_t p;
-    return point_out(cuo_modding_host_world_to_screen(x, y, z, &p), &p, sx, sy);
-}
-
-bool cuo_entity_screen_position(cuo_entity e, float *sx, float *sy)
-{
-    cuo_modding_host_screen_point_t p;
-    return point_out(cuo_modding_host_entity_screen_position(e, &p), &p, sx, sy);
 }
 
 const char *cuo_storage_get(cuo_scope scope)
@@ -124,25 +109,26 @@ static cuo_modding_host_page_change_t lower_change(cuo_page_change c)
     return w;
 }
 
-bool cuo_page_open(const char *name, const char *html, const char *css, cuo_entity *page)
+bool cuo_page_open(const char *name, const char *html, const char *css, const int32_t *at, cuo_entity *page)
 {
     cuo_wit_string_t n = cuo__wstr(name), h = cuo__wstr(html), c = cuo__wstr(css);
+    cuo_wit_tuple2_s32_s32_t xy = { at ? at[0] : 0, at ? at[1] : 0 };
     cuo_modding_host_entity_t e = 0;
-    return entity_out(cuo_modding_host_page_open(&n, &h, &c, &e), e, page);
+    return entity_out(cuo_modding_host_page_open(&n, &h, &c, at ? &xy : NULL, &e), e, page);
 }
 
-bool cuo_page_spawn(const char *name, const char *html, const char *css, int32_t x, int32_t y, cuo_entity *page)
+void cuo_page_edit(cuo_entity page, cuo_page_target target, cuo_page_change change)
 {
-    cuo_wit_string_t n = cuo__wstr(name), h = cuo__wstr(html), c = cuo__wstr(css);
-    cuo_modding_host_entity_t e = 0;
-    return entity_out(cuo_modding_host_page_spawn(&n, &h, &c, x, y, &e), e, page);
-}
-
-void cuo_page_edit(cuo_entity page, const char *id, cuo_page_change change)
-{
-    cuo_wit_string_t i = cuo__wstr(id);
+    cuo_modding_host_page_target_t t;
+    if (target.id) {
+        t.tag = CUO_MODDING_HOST_PAGE_TARGET_ID;
+        t.val.id = cuo__wstr(target.id);
+    } else {
+        t.tag = CUO_MODDING_HOST_PAGE_TARGET_ELEMENT;
+        t.val.element = target.element;
+    }
     cuo_modding_host_page_change_t w = lower_change(change);
-    cuo_modding_host_page_edit(page, &i, &w);
+    cuo_modding_host_page_edit(page, &t, &w);
 }
 
 const char *cuo_page_value(cuo_entity page, const char *id)
@@ -201,12 +187,6 @@ bool cuo_page_part(cuo_entity page, cuo_entity element, const char *part, cuo_en
     cuo_wit_string_t p = cuo__wstr(part);
     cuo_modding_host_entity_t e = 0;
     return entity_out(cuo_modding_host_page_part(page, element, &p, &e), e, out);
-}
-
-void cuo_page_edit_element(cuo_entity page, cuo_entity element, cuo_page_change change)
-{
-    cuo_modding_host_page_change_t w = lower_change(change);
-    cuo_modding_host_page_edit_element(page, element, &w);
 }
 
 /* ── packets ─────────────────────────────────────────────────────────────── */
